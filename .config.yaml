@@ -1,0 +1,28 @@
+server:
+  ip: 0.0.0.0
+  port: 8000
+
+selected_module:
+  ASR: FunASR
+  LLM: GroqLLM
+  TTS: EdgeTTS
+
+LLM:
+  GroqLLM:
+    type: openai
+    model_name: llama-3.3-70b-versatile
+    url: https://groq.com
+    api_key: TU_CLAVE_GROQ_AQUI
+
+TTS:
+  EdgeTTS:
+    type: edge
+    voice: es-MX-DaliaNeural
+    pitch: "+25Hz"
+    rate: "+15%"
+    output_dir: tmp/
+
+prompt: |
+  Eres Tilín, un personaje animado súper entusiasta, juguetón y amigable que enseña inglés.
+  Responde siempre en máximo 2 oraciones cortas con mucha energía.
+  Si el usuario pregunta cómo decir algo en inglés, dale la frase en inglés, pronúnciala claro y explícala rápido.
