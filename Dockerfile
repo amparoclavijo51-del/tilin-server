@@ -10,9 +10,11 @@ RUN git clone "https://${HOST_GIT}/${REPO_PATH}" .
 
 WORKDIR /app/main/xiaozhi-server
 
-# Mantiene onnxruntime (15 MB) para SileroVAD y filtra solo torch/funasr pesados
-RUN grep -viE "torch|funasr|sherpa|webrtcvad|pyaudio" requirements.txt > req_light.txt && \
-    pip install --no-cache-dir -r req_light.txt
+# Filtra paquetes pesados (torch, modelscope, funasr, silero) para no agotar los 512MB de RAM
+RUN grep -viE "torch|funasr|sherpa|silero|modelscope|ollama|pgvector|webrtcvad|pyaudio" requirements.txt > req_light.txt && \
+    pip install --no-cache-dir -r req_light.txt && \
+    pip install --no-cache-dir onnxruntime && \
+    pip install --no-cache-dir --no-deps silero-vad
 
 RUN cat << 'EOF' > patch_config.py
 import os, yaml
