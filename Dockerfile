@@ -10,11 +10,14 @@ RUN git clone "https://${HOST_GIT}/${REPO_PATH}" .
 
 WORKDIR /app/main/xiaozhi-server
 
-# Filtra paquetes pesados (torch, modelscope, funasr, silero) para no agotar los 512MB de RAM
+# Instala solo lo ligero + onnxruntime para no agotar los 512 MB de RAM
 RUN grep -viE "torch|funasr|sherpa|silero|modelscope|ollama|pgvector|webrtcvad|pyaudio" requirements.txt > req_light.txt && \
     pip install --no-cache-dir -r req_light.txt && \
     pip install --no-cache-dir onnxruntime && \
     pip install --no-cache-dir --no-deps silero-vad
+
+# Crea un módulo ligero para que silero-vad use onnxruntime sin exigir torch
+RUN python -c "import site, os; p = os.path.join(site.getsitepackages()[0], 'torch.py'); open(p, 'w').write('class hub:\n @staticmethod\n def load(*a, **k): raise ImportError\n')"
 
 RUN cat << 'EOF' > patch_config.py
 import os, yaml
@@ -57,6 +60,13 @@ cfg.setdefault("TTS", {})["EdgeTTS"] = {
     "output_dir": "tmp/"
 }
 cfg["selected_module"]["TTS"] = "EdgeTTS"
+
+# Usar SileroVAD en modo ONNX (ligero)
+if "SileroVAD" in cfg.get("VAD", {}):
+    cfg["VAD"]["SileroVAD"]["use_onnx"] = True
+cfg["selected_module"]["VAD"] = "SileroVAD"
+cfg["selected_module"]["Memory"] = "nomem"
+cfg["selected_module"]["Intent"] = "nointent"
 
 cfg["prompt"] = (
     "Eres Tilin, un personaje animado super entusiasta, jugueton y amigable que ensena ingles. "
