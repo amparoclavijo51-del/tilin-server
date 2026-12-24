@@ -11,14 +11,14 @@ ASR:
   OpenAIASR:
     type: openai
     model_name: whisper-large-v3-turbo
-    url: https://groq.com
+    url: ${GROQ_BASE_URL}
     api_key: ${GROQ_API_KEY}
 
 LLM:
   GroqLLM:
     type: openai
     model_name: llama-3.3-70b-versatile
-    url: https://groq.com
+    url: ${GROQ_BASE_URL}
     api_key: ${GROQ_API_KEY}
 
 TTS:
