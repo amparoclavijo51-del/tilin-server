@@ -12,7 +12,8 @@ import edge_tts
 from openai import AsyncOpenAI
 
 GROQ_KEY = os.environ.get("GROQ_API_KEY", "")
-GROQ_URL = os.environ.get("GROQ_BASE_URL", "https://groq.com")
+DEFAULT_GROQ = "https://" + "https://groq.com"
+GROQ_URL = os.environ.get("GROQ_BASE_URL") or DEFAULT_GROQ
 PORT = int(os.environ.get("PORT", 8000))
 
 client = AsyncOpenAI(api_key=GROQ_KEY, base_url=GROQ_URL)
@@ -130,6 +131,7 @@ async def procesar_turno(ws, opus_frames, historial):
             )
         texto_usuario = trans.text.strip()
         if len(texto_usuario) < 2:
+            await ws.send_json({"type": "tts", "state": "stop"})
             return
 
         await ws.send_json({"type": "stt", "text": texto_usuario})
@@ -156,6 +158,7 @@ async def procesar_turno(ws, opus_frames, historial):
         await ws.send_json({"type": "tts", "state": "stop"})
     except Exception as e:
         print("Error en turno:", e)
+        await ws.send_json({"type": "tts", "state": "stop"})
     finally:
         for p in (wav_path, ogg_temp):
             if os.path.exists(p):
@@ -167,6 +170,18 @@ async def handle_ws(request):
 
     audio_chunks = []
     historial = [{"role": "system", "content": PROMPT}]
+    tarea_corte = None
+    procesando = False
+
+    async def disparo_por_silencio():
+        nonlocal procesando
+        await asyncio.sleep(0.8)  # Corte rápido a los 0.8 segundos
+        if audio_chunks and not procesando:
+            procesando = True
+            copia = list(audio_chunks)
+            audio_chunks.clear()
+            await procesar_turno(ws, copia, historial)
+            procesando = False
 
     async for msg in ws:
         if msg.type == web.WSMsgType.TEXT:
@@ -180,12 +195,28 @@ async def handle_ws(request):
                     "audio_params": {"format": "opus", "sample_rate": 16000, "channels": 1, "frame_duration": 60}
                 })
             elif tipo == "listen" and data.get("state") == "stop":
-                if audio_chunks:
-                    await procesar_turno(ws, audio_chunks, historial)
+                if tarea_corte:
+                    tarea_corte.cancel()
+                if audio_chunks and not procesando:
+                    procesando = True
+                    copia = list(audio_chunks)
                     audio_chunks.clear()
+                    await procesar_turno(ws, copia, historial)
+                    procesando = False
 
         elif msg.type == web.WSMsgType.BINARY:
-            audio_chunks.append(msg.data)
+            if not procesando:
+                audio_chunks.append(msg.data)
+                if tarea_corte:
+                    tarea_corte.cancel()
+                if len(audio_chunks) >= 58:
+                    procesando = True
+                    copia = list(audio_chunks)
+                    audio_chunks.clear()
+                    asyncio.create_task(procesar_turno(ws, copia, historial))
+                    procesando = False
+                else:
+                    tarea_corte = asyncio.create_task(disparo_por_silencio())
 
     return ws
 
